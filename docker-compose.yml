@@ -1,0 +1,79 @@
+version: '3.8'
+
+services:
+  message-hub:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: message-hub
+    restart: unless-stopped
+    ports:
+      - "3005:3005"
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://user:password@postgres:5432/messagehub
+      - REDIS_URL=redis://redis:6379
+      - DISCORD_TOKEN=${DISCORD_TOKEN}
+      - TELEGRAM_TOKEN=${TELEGRAM_TOKEN}
+    volumes:
+      - message-hub-data:/app/data
+      - message-hub-logs:/app/logs
+    networks:
+      - message-hub-network
+    healthcheck:
+      test: ["CMD", "node", "healthcheck.js"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: message-hub-postgres
+    restart: unless-stopped
+    ports:
+      - "5433:5432"
+    environment:
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=messagehub
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - message-hub-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d messagehub"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: message-hub-redis
+    restart: unless-stopped
+    ports:
+      - "6381:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - message-hub-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  message-hub-data:
+  message-hub-logs:
+  postgres-data:
+  redis-data:
+
+networks:
+  message-hub-network:
+    driver: bridge
